@@ -1,0 +1,60 @@
+{
+  "default": {
+    "tone": "polite",
+    "supported_languages": ["English", "Hindi", "Hinglish", "Tamil"],
+    "allowed_actions": ["reattempt", "address_update", "prepaid", "rto", "opt_out"],
+    "restricted_actions": [],
+    "escalation_rules": ["abuse", "complex_address", "unresolved_no_response"],
+    "reminder": {
+      "enabled": true,
+      "delay_minutes": 120,
+      "max_reminders": 1
+    },
+    "messaging_preferences": {
+      "require_confirmation": true,
+      "offer_discount": false,
+      "promise_refund": false
+    }
+  },
+  "brands": {
+    "bewakoof": {
+      "tone": "friendly",
+      "supported_languages": ["English", "Hindi", "Hinglish"],
+      "allowed_actions": ["reattempt", "address_update", "prepaid", "rto", "opt_out"],
+      "restricted_actions": [],
+      "escalation_rules": ["abuse", "complex_address", "unresolved_no_response"],
+      "reminder": { "enabled": true, "delay_minutes": 120, "max_reminders": 1 },
+      "messaging_preferences": {
+        "require_confirmation": true,
+        "offer_discount": false,
+        "promise_refund": false
+      }
+    },
+    "boAt": {
+      "tone": "concise",
+      "supported_languages": ["English", "Hinglish", "Hindi", "Tamil"],
+      "allowed_actions": ["reattempt", "address_update", "prepaid", "rto", "opt_out"],
+      "restricted_actions": [],
+      "escalation_rules": ["abuse", "complex_address", "unresolved_no_response"],
+      "reminder": { "enabled": true, "delay_minutes": 120, "max_reminders": 1 },
+      "messaging_preferences": {
+        "require_confirmation": true,
+        "offer_discount": false,
+        "promise_refund": false
+      }
+    },
+    "Mamaearth": {
+      "tone": "warm",
+      "supported_languages": ["English", "Hindi", "Hinglish", "Tamil"],
+      "allowed_actions": ["reattempt", "address_update", "prepaid", "rto", "opt_out"],
+      "restricted_actions": [],
+      "escalation_rules": ["abuse", "complex_address", "unresolved_no_response"],
+      "reminder": { "enabled": true, "delay_minutes": 120, "max_reminders": 1 },
+      "messaging_preferences": {
+        "require_confirmation": true,
+        "offer_discount": false,
+        "promise_refund": false
+      }
+    }
+  }
+}

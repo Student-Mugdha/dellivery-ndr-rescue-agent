@@ -1,0 +1,25 @@
+node_modules/
+**/node_modules/
+
+.env
+.env.*
+!.env.example
+**/.env
+**/.env.*
+!**/.env.example
+
+*.db
+*.sqlite
+*.sqlite3
+*.log
+
+dist/
+**/dist/
+coverage/
+**/coverage/
+
+# Local customer or evaluator datasets
+ndr_events.jsonl
+sample_conversations.jsonl
+
+.DS_Store

@@ -1,0 +1,19 @@
+{
+  "name": "dellivery-ndr-frontend",
+  "version": "1.0.0",
+  "description": "Dellivery NDR Rescue frontend",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "serve": "vite preview"
+  },
+  "dependencies": {
+    "react": "^18.0.0",
+    "react-dom": "^18.0.0",
+    "axios": "^0.24.0"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^4.3.4",
+    "vite": "^5.4.14"
+  }
+}
