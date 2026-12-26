@@ -27,6 +27,8 @@ Non-delivery reports create repeated manual calls and inconsistent customer foll
 
 ## Architecture
 
+See [Architecture documentation](docs/architecture.md) for system diagrams, database relationships, conversation flow, TMS integration, deployment considerations, and known limitations.
+
 ```text
 React frontend
   -> Express evaluation and dashboard APIs
