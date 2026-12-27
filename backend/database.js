@@ -4,7 +4,7 @@ const path = require("path");
 const { safeError } = require("./piiRedaction");
 
 // Create database inside backend folder
-const dbPath = path.join(__dirname, "dellivery.db");
+const dbPath = process.env.DELLIVERY_DB_PATH || path.join(__dirname, "dellivery.db");
 
 const db = new sqlite3.Database(dbPath, (err) => {
     if (err) {

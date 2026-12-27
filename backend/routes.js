@@ -4,16 +4,17 @@ const router = express.Router();
 
 const db = require("./database");
 const tms = require("./tmsClient");
-const { scheduleReminder, cancelPendingReminders } = require("./reminderScheduler");
+const { cancelPendingReminders } = require("./reminderScheduler");
 const { getBrandPolicy, isActionAllowed } = require("./brandPolicy");
 const { safeError, redactSensitiveText } = require("./piiRedaction");
 const { getVoiceProvider } = require("./voiceProvider");
 const { evaluatePincodeResponse } = require("./pincodeValidation");
+const { requireEvalHooks } = require("./operatorAuth");
+const { createConversation } = require("./conversationService");
 const {
   detectLanguage,
   determineIntent,
   generateResponse,
-  initialMessage,
   parseRequestedDate,
   parseSlot,
   parseAddress,
@@ -67,7 +68,7 @@ function statusFromConversationState(state) {
     return "human_takeover";
   }
   if (
-    ["reattempted", "address_updated", "prepaid", "rto", "resolved_by_operator"].includes(
+    ["reattempted", "address_updated", "prepaid", "rto", "resolved_by_operator", "close_politely"].includes(
       state.outcome,
     )
   ) {
@@ -82,6 +83,12 @@ function statusFromConversationState(state) {
 function phoneHash(phone) {
   if (!phone) return null;
   return crypto.createHash("sha256").update(String(phone).trim()).digest("hex");
+}
+
+async function isCustomerOptedOut(phone) {
+  const hash = phoneHash(phone);
+  if (!hash) return false;
+  return Boolean(await dbGet("SELECT id FROM opt_outs WHERE phone_hash = ?", [hash]));
 }
 
 async function addShipmentTimelineEvent({
@@ -446,6 +453,17 @@ async function syncShipment(awb, apiKey) {
     "SELECT * FROM shipments WHERE awb = ?",
     [awb],
   );
+  localShipment.opted_out =
+    ndr?.opted_out === true || ndr?.customer?.opted_out === true;
+  if (localShipment.opted_out) {
+    const hash = phoneHash(localShipment.customer_phone);
+    if (hash) {
+      await dbRun(
+        "INSERT OR IGNORE INTO opt_outs (phone_hash) VALUES (?)",
+        [hash],
+      );
+    }
+  }
 
   for (const event of timeline) {
     await addShipmentTimelineEvent({
@@ -531,12 +549,12 @@ router.get("/pincodes/:pincode", async (req, res) => {
   }
 });
 
-router.post("/eval/conversations", async (req, res) => {
+router.post("/eval/conversations", requireEvalHooks, async (req, res) => {
   const awb = typeof req.body?.awb === "string" ? req.body.awb.trim() : "";
-  const apiKey =
-    typeof req.body?.tms_api_key === "string"
-      ? req.body.tms_api_key.trim()
-      : "";
+  const requestApiKey = typeof req.body?.tms_api_key === "string"
+    ? req.body.tms_api_key.trim()
+    : "";
+  const apiKey = requestApiKey || process.env.TMS_API_KEY;
 
   if (!awb || !apiKey) {
     return res.status(400).json({
@@ -548,6 +566,12 @@ router.post("/eval/conversations", async (req, res) => {
     const localShipment = await syncShipment(awb, apiKey);
     if (!localShipment) {
       return res.status(404).json({ error: "Shipment not found in TMS." });
+    }
+    if (
+      localShipment.opted_out ||
+      await isCustomerOptedOut(localShipment.customer_phone)
+    ) {
+      return res.status(409).json({ error: "This customer has opted out." });
     }
 
     const existing = await dbGet(
@@ -567,74 +591,13 @@ router.post("/eval/conversations", async (req, res) => {
       });
     }
 
-    const externalId = crypto.randomUUID();
-    const brandPolicy = getBrandPolicy(localShipment.brand);
-    const brandName = localShipment.brand || "default";
-    const state = {
-      awb,
-      reason_code: localShipment.reason_code,
-      brand: brandName,
-      brand_policy: brandPolicy,
-      reminder_sent: 0,
-      step: null,
-      pending_action: null,
-      pending_details: null,
-    };
-
-    const result = await dbRun(
-      `INSERT INTO conversations
-       (external_id, shipment_id, language, customer_turns, session_state, reminder_sent, status)
-       VALUES (?, ?, ?, '[]', ?, ?, 'active')`,
-      [
-        externalId,
-        localShipment.id,
-        "English",
-        JSON.stringify(state),
-        state.reminder_sent,
-      ],
-    );
-
-    const conversationId = result.lastID;
+    const created = await createConversation(localShipment);
+    const conversationId = created.conversationId;
     conversationApiKeys.set(conversationId, apiKey);
-
-    await dbRun(
-      `INSERT INTO conversation_events
-       (conversation_id, event_type, event_details)
-       VALUES (?, 'conversation_created', ?)`,
-      [conversationId, JSON.stringify({ awb })],
-    );
-
-    await addShipmentTimelineEvent({
-      shipmentId: localShipment.id,
-      awb,
-      eventType: "CONVERSATION_CREATED",
-      eventSource: "agent",
-      eventDetails: { conversation_id: conversationId, brand: brandName },
-    });
-
-    if (
-      brandPolicy.reminder?.enabled &&
-      ["CUSTOMER_NOT_REACHABLE", "UNKNOWN"].includes(localShipment.reason_code)
-    ) {
-      await scheduleReminder({
-        conversationId,
-        shipmentId: localShipment.id,
-        awb,
-        delayMinutes: Number(
-          process.env.REMINDER_DELAY_MINUTES ||
-            brandPolicy.reminder.delay_minutes ||
-            120,
-        ),
-      });
-    }
 
     return res.status(201).json({
       conversation_id: String(conversationId),
-      messages: [
-        {
-          text: initialMessage(localShipment.reason_code, "English"),
-        },
-      ],
+      messages: [{ text: created.message }],
     });
   } catch (error) {
     console.error("Conversation creation failed:", safeError(error));
@@ -647,7 +610,7 @@ router.post("/eval/conversations", async (req, res) => {
   }
 });
 
-router.post("/eval/conversations/:id/messages", async (req, res) => {
+router.post("/eval/conversations/:id/messages", requireEvalHooks, async (req, res) => {
   const text = typeof req.body?.text === "string" ? req.body.text.trim() : "";
   const conversationId = Number(req.params.id);
 
@@ -685,6 +648,20 @@ router.post("/eval/conversations/:id/messages", async (req, res) => {
 
     if (!conversation) {
       return res.status(404).json({ error: "Conversation not found." });
+    }
+    if (await isCustomerOptedOut(conversation.customer_phone)) {
+      await cancelPendingReminders(conversationId);
+      await dbRun(
+        "UPDATE conversations SET outcome = 'opted_out', status = 'opted_out', updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+        [conversationId],
+      );
+      await transitionConversationStatus(
+        conversationId,
+        conversation.status,
+        "opted_out",
+        "customer_opt_out_record",
+      );
+      return res.status(409).json({ error: "This customer has opted out." });
     }
     if (!["active", "awaiting_customer"].includes(conversation.status)) {
       let reason = "This conversation is no longer active.";
@@ -767,6 +744,14 @@ router.post("/eval/conversations/:id/messages", async (req, res) => {
     );
     const intent = determineIntent(text);
     const explicitConfirmation = isExplicitConfirmation(text);
+    if (
+      intent === "reattempt" &&
+      state.pending_action &&
+      state.pending_action !== "reattempt"
+    ) {
+      state.pending_action = "reattempt";
+      state.pending_details = null;
+    }
     await cancelPendingReminders(conversationId);
     const apiKey = conversationApiKeys.get(conversationId) || process.env.TMS_API_KEY;
     let responseText = "";
@@ -775,9 +760,7 @@ router.post("/eval/conversations/:id/messages", async (req, res) => {
       intent === "reattempt" ? "reattempt"
         : intent === "address_issue" ? "address_update"
           : intent === "prepaid" ? "prepaid"
-            : intent === "rto" || intent === "never_ordered" || intent === "refuse_delivery" ? "rto"
-              : intent === "opt_out" ? "opt_out"
-                : null;
+            : null;
     const brandPolicyRestricted =
       actionForIntent &&
       !isActionAllowed(conversation.brand, actionForIntent);
@@ -799,17 +782,15 @@ router.post("/eval/conversations/:id/messages", async (req, res) => {
         "UPDATE conversations SET outcome = 'human_takeover', session_state = ?, language = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
         [JSON.stringify(state), language, conversationId],
       );
+    } else if (
+      intent === "negative" &&
+      state.pending_action &&
+      state.pending_action !== "rto"
+    ) {
+      state.pending_action = null;
+      state.pending_details = null;
+      responseText = getLocalizedResponse(language, "invalid");
     } else if (intent === "opt_out") {
-      const response = await executeIdempotentWrite({
-        conversationId,
-        operation: "opt_out",
-        awb: conversation.awb,
-        body: {},
-        apiKey,
-        write: (options) => tms.optOut(conversation.awb, options),
-      });
-      void response;
-
       const hash = phoneHash(conversation.customer_phone);
       if (hash) {
         await dbRun(
@@ -817,36 +798,41 @@ router.post("/eval/conversations/:id/messages", async (req, res) => {
           [hash],
         );
       }
-
       state.step = "closed";
       state.outcome = "opted_out";
       await dbRun(
         "UPDATE conversations SET outcome = 'opted_out', status = 'opted_out', session_state = ?, language = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
         [JSON.stringify(state), language, conversationId],
       );
+      await executeIdempotentWrite({
+        conversationId,
+        operation: "opt_out",
+        awb: conversation.awb,
+        body: {},
+        apiKey,
+        write: (options) => tms.optOut(conversation.awb, options),
+      });
       responseText = generateResponse(language, "opt_out");
-    } else if (intent === "angry") {
+    } else if (
+      intent === "angry" ||
+      (state.pending_action === "rto" &&
+        !explicitConfirmation &&
+        intent !== "reattempt")
+    ) {
       state.step = "closed";
-      state.outcome = "human_takeover";
+      state.pending_action = null;
+      state.pending_details = null;
+      state.outcome = "close_politely";
       await dbRun(
-        "INSERT INTO human_takeover (conversation_id, status) VALUES (?, 'requested')",
-        [conversationId],
-      );
-      await dbRun(
-        "UPDATE conversations SET outcome = 'human_takeover', status = 'human_takeover', session_state = ?, language = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+        "UPDATE conversations SET outcome = 'close_politely', status = 'resolved', session_state = ?, language = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
         [JSON.stringify(state), language, conversationId],
       );
-      responseText = generateResponse(language, "angry");
-    } else if (
-      (state.pending_action === "rto" && explicitConfirmation) ||
-      intent === "never_ordered" ||
-      intent === "refuse_delivery"
-    ) {
-      if (state.pending_action === "rto" && explicitConfirmation) {
-        if (!isActionAllowed(conversation.brand, "rto")) {
-          responseText = "RTO actions are not available for this brand.";
-          state.step = "closed";
-        } else {
+      responseText = getLocalizedResponse(language, "refusal");
+    } else if (state.pending_action === "rto" && explicitConfirmation) {
+      if (!isActionAllowed(conversation.brand, "rto")) {
+        responseText = "RTO actions are not available for this brand.";
+        state.step = "closed";
+      } else {
         await executeIdempotentWrite({
           conversationId,
           operation: "rto",
@@ -867,11 +853,14 @@ router.post("/eval/conversations/:id/messages", async (req, res) => {
           [JSON.stringify(state), language, conversationId],
         );
         responseText = getLocalizedResponse(language, "rto_success");
-        }
-      } else {
-        state.pending_action = "rto";
-        responseText = getLocalizedResponse(language, "rto_prompt");
       }
+    } else if (
+      intent === "never_ordered" ||
+      intent === "refuse_delivery" ||
+      intent === "rto"
+    ) {
+      state.pending_action = "rto";
+      responseText = getLocalizedResponse(language, "rto_prompt");
     } else if (intent === "prepaid" || state.pending_action === "prepaid") {
       if (state.pending_action === "prepaid" && explicitConfirmation) {
         const paymentResult = await executeIdempotentWrite({
@@ -1141,15 +1130,19 @@ router.post("/eval/conversations/:id/messages", async (req, res) => {
           [
             JSON.stringify(customerTurns),
             JSON.stringify(state),
-            state.pending_action ? "awaiting_customer" : conversation?.status || "active",
+            state.outcome === "opted_out"
+              ? "opted_out"
+              : state.pending_action
+                ? "awaiting_customer"
+                : conversation?.status || "active",
             conversationId,
           ],
         );
         await transitionConversationStatus(
           conversationId,
           conversation?.status || "active",
-          "awaiting_customer",
-          "tms_failure",
+          state.outcome === "opted_out" ? "opted_out" : "awaiting_customer",
+          state.outcome === "opted_out" ? "customer_opt_out" : "tms_failure",
         );
       } catch {
         // Preserve the original API error; lifecycle persistence failure is logged below.
@@ -1639,4 +1632,7 @@ router.get("/voice/calls/:awb", async (req, res) => {
   res.json({ awb, calls });
 });
 
+router.syncShipment = syncShipment;
+router.createConversation = createConversation;
+router.isCustomerOptedOut = isCustomerOptedOut;
 module.exports = router;

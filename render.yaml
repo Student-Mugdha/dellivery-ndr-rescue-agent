@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: dellivery-ndr-backend
+    runtime: node
+    rootDir: backend
+    buildCommand: npm_config_build_from_source=true npm install --include=dev && npm_config_build_from_source=true npm rebuild sqlite3
+    startCommand: npm start
+    envVars:
+      - key: NODE_VERSION
+        value: 22.15.1
+      - key: npm_config_build_from_source
+        value: "true"

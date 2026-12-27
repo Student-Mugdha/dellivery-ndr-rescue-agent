@@ -11,3 +11,4 @@
 - Unsupported languages default to English with an explicit safe fallback response. Supported languages are English, Hindi Devanagari, Roman Hinglish, and Tamil script.
 - Lost-write reconciliation can only verify fields exposed by TMS read APIs. The TMS cannot support blind duplicate recovery for operations with no matching read state.
 - SQLite may contain raw PII in existing shipment/conversation records; encryption-at-rest migration was not implemented.
+- The dashboard and all API routes are unauthenticated. Restrict access to a trusted network; operator authentication is not implemented.

@@ -48,14 +48,14 @@ The frontend uses React 18, Vite, and Axios.
 
 ### Customer chat
 
-[ChatInterface.jsx](../frontend/src/components/ChatInterface.jsx) provides AWB/API-key input, conversation status, customer and agent bubbles, loading/error states, and multi-turn message submission.
+[ChatInterface.jsx](../frontend/src/components/ChatInterface.jsx) provides AWB input, conversation status, persisted customer and agent messages, loading/error states, and multi-turn message submission.
 
 It calls:
 
 - `POST /api/eval/conversations`
 - `POST /api/eval/conversations/:id/messages`
 
-The evaluation API requires the caller to supply `tms_api_key`. The route stores the key in an in-memory process map for the conversation instead of the SQLite conversation schema.
+The evaluation API uses the server-side `TMS_API_KEY` by default and can accept a per-request `tms_api_key`. Conversation and message history persist in SQLite.
 
 ### Operations console
 
@@ -74,6 +74,8 @@ It displays local synchronized metrics, conversation details, timeline events, b
 ## 4. Backend Architecture
 
 [server.js](../backend/server.js) creates the Express application, enables CORS and JSON parsing, mounts routes at `/api`, exposes `/health`, initializes SQLite, starts the reminder worker, and listens on `PORT`.
+
+`/health` and all API routes are currently unauthenticated. CORS uses `FRONTEND_URL`; CORS is not a substitute for API authentication.
 
 ### Route responsibilities
 

@@ -4,10 +4,10 @@ const { randomUUID } = require("crypto");
 const BASE_URL = process.env.TMS_BASE_URL;
 const DEFAULT_TIMEOUT_MS = 8000;
 const MAX_ATTEMPTS = 4;
-const RATE_LIMIT_PER_MINUTE = Math.max(
-  1,
-  Number(process.env.TMS_RATE_LIMIT_PER_MINUTE || 30),
-);
+const configuredRateLimit = Number(process.env.TMS_RATE_LIMIT_PER_MINUTE || 30);
+const RATE_LIMIT_PER_MINUTE = Number.isFinite(configuredRateLimit)
+  ? Math.min(30, Math.max(1, configuredRateLimit))
+  : 30;
 
 let requestWindowStartedAt = Date.now();
 let requestCountInWindow = 0;
@@ -142,11 +142,16 @@ module.exports = {
 
   listAllNdr: async (apiKey, options = {}) => {
     const perPage = Math.max(1, Number(options.perPage || 50));
-    const maxPages = Math.max(1, Number(options.maxPages || 100));
+    const configuredMaxPages = Number(options.maxPages);
+    const maxPages = Number.isFinite(configuredMaxPages) && configuredMaxPages > 0
+      ? configuredMaxPages
+      : Infinity;
     const events = [];
     let page = 1;
+    const visitedPages = new Set();
 
-    while (page <= maxPages) {
+    while (page <= maxPages && !visitedPages.has(page)) {
+      visitedPages.add(page);
       const response = await tmsRequest(
         `/v1/ndr?status=open&page=${page}&per_page=${perPage}`,
         { apiKey },
@@ -156,7 +161,10 @@ module.exports = {
 
       const nextPage = response.next_page;
       if (!nextPage || rows.length === 0) break;
-      page = Number(nextPage) || page + 1;
+      const parsedNextPage = Number(nextPage);
+      page = Number.isFinite(parsedNextPage) && parsedNextPage > 0
+        ? parsedNextPage
+        : page + 1;
     }
 
     return {

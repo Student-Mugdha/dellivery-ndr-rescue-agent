@@ -6,6 +6,7 @@ require("dotenv").config({ path: path.join(__dirname, "..", ".env") });
 const agent = require("../conversationAgent");
 const sqlite3 = require("sqlite3").verbose();
 const { evaluatePincodeResponse } = require("../pincodeValidation");
+const { createOutreachWorker, DEFAULT_INTERVAL_MS } = require("../outreachWorker");
 
 test("detects English, Hindi, Hinglish and Tamil", () => {
   assert.equal(agent.detectLanguage("Hello, where is my parcel"), "English");
@@ -40,6 +41,103 @@ test("does not classify negative confirmation as confirmation", () => {
   );
 });
 
+test("distinguishes an address near a bus stop from a STOP command", () => {
+  assert.equal(
+    agent.determineIntent("bus stop ke paas ghar hai"),
+    "address_issue",
+  );
+  assert.equal(agent.isExplicitConfirmation("bus stop ke paas ghar hai"), false);
+  assert.equal(agent.determineIntent("STOP"), "opt_out");
+  assert.equal(agent.determineIntent("ok stop"), "opt_out");
+  assert.equal(agent.isExplicitConfirmation("ok stop"), false);
+});
+
+test("negated replies never confirm or refuse a delivery action", () => {
+  assert.equal(agent.isExplicitConfirmation("ok but not today"), false);
+  assert.notEqual(agent.determineIntent("ok but not today"), "confirmation");
+  assert.equal(agent.parseRequestedDate("ok but not today").valid, false);
+  assert.equal(agent.determineIntent("no, do not cancel"), "negative");
+  assert.equal(agent.isExplicitConfirmation("no, do not cancel"), false);
+  assert.notEqual(agent.determineIntent("no, do not cancel"), "refuse_delivery");
+  assert.equal(
+    agent.determineIntent("please do not return it, deliver tomorrow"),
+    "reattempt",
+  );
+  assert.equal(
+    agent.isExplicitConfirmation("please do not return it, deliver tomorrow"),
+    false,
+  );
+  assert.equal(
+    agent.determineIntent("parcel wapas mat bhejo, kal deliver karo"),
+    "reattempt",
+  );
+  assert.equal(
+    agent.isExplicitConfirmation("parcel wapas mat bhejo, kal deliver karo"),
+    false,
+  );
+});
+
+test("classifies multilingual delivery negation and opt-out commands", () => {
+  assert.equal(agent.determineIntent("वापस मत भेजो, कल डिलीवरी करो"), "reattempt");
+  assert.equal(
+    agent.determineIntent("திருப்பி அனுப்ப வேண்டாம், நாளை வழங்குங்கள்"),
+    "reattempt",
+  );
+  assert.equal(agent.determineIntent("अब संदेश मत भेजो"), "opt_out");
+  assert.equal(agent.determineIntent("மேலும் செய்தி அனுப்பாதீர்கள்"), "opt_out");
+  assert.equal(agent.isExplicitConfirmation("ठीक है लेकिन आज नहीं"), false);
+  assert.equal(agent.isExplicitConfirmation("वापस मत भेजो, कल डिलीवरी करो"), false);
+  assert.equal(
+    agent.isExplicitConfirmation("திருப்பி அனுப்ப வேண்டாம், நாளை வழங்குங்கள்"),
+    false,
+  );
+  assert.equal(agent.isExplicitConfirmation("ஆம், இன்று வேண்டாம்"), false);
+});
+
+test("outreach polls deduplicate shipments and skip opted-out or existing cases", async () => {
+  const created = [];
+  const existing = new Set(["existing"]);
+  const worker = createOutreachWorker({
+    listNdrs: async () => ({
+      data: [
+        { awb: "new" },
+        { awb: "new" },
+        { awb: "existing" },
+        { awb: "opted-out" },
+      ],
+    }),
+    hasConversation: async (awb) => existing.has(awb),
+    syncShipment: async (awb) => ({ awb, customer_phone: awb }),
+    isOptedOut: async (phone) => phone === "opted-out",
+    createConversation: async (shipment) => {
+      created.push(shipment.awb);
+      existing.add(shipment.awb);
+    },
+    logError: (error) => {
+      throw error;
+    },
+  });
+
+  assert.equal(DEFAULT_INTERVAL_MS, 5 * 60 * 1000);
+  assert.equal(await worker.poll(), 1);
+  assert.deepEqual(created, ["new"]);
+  assert.equal(await worker.poll(), 0);
+  assert.deepEqual(created, ["new"]);
+
+  const restartedWorker = createOutreachWorker({
+    listNdrs: async () => ({ data: [{ awb: "new" }] }),
+    hasConversation: async (awb) => existing.has(awb),
+    syncShipment: async (awb) => ({ awb }),
+    isOptedOut: async () => false,
+    createConversation: async (shipment) => created.push(shipment.awb),
+    logError: (error) => {
+      throw error;
+    },
+  });
+  assert.equal(await restartedWorker.poll(), 0);
+  assert.deepEqual(created, ["new"]);
+});
+
 test("recognizes natural Hindi reattempt phrases", () => {
   const phrases = [
     "मुझे कल सुबह अपना पार्सल चाहिए",
@@ -70,7 +168,7 @@ test("recognizes Hindi address prepaid RTO confirmation and STOP intents", () =>
   assert.equal(agent.detectLanguage("मुझे कल सुबह अपना पार्सल चाहिए"), "Hindi");
 });
 
-test("recognizes serious Hinglish complaints for human escalation", () => {
+test("recognizes serious Hinglish complaints for polite closure", () => {
   const text = "Aapki delivery service bahut kharab hai. Main bahut pareshan ho gayi hoon.";
   assert.equal(agent.detectLanguage(text), "Hinglish");
   assert.equal(agent.determineIntent(text), "angry");

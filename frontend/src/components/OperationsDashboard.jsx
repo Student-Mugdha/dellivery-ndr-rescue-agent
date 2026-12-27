@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import axios from 'axios';
 
-const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000';
+const API_BASE = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '');
 
 function OperationsDashboard() {
   const [overview, setOverview] = useState(null);
@@ -103,7 +103,7 @@ function OperationsDashboard() {
           <p className="eyebrow">Operations control</p>
           <h1>NDR Rescue Overview</h1>
           <p className="eyebrow">
-            Metrics and conversations: locally synchronized data · TMS: manual refresh
+            Metrics and conversations: locally synchronized data · TMS: automatic NDR polling
           </p>
         </div>
         <button type="button" className="secondary-button" onClick={loadDashboard}>
@@ -267,6 +267,7 @@ function OperationsDashboard() {
               onClick={async () => {
                 await axios.post(
                   `${API_BASE}/api/shipments/${encodeURIComponent(detail.conversation.awb)}/sync`,
+                  {},
                 );
                 openDetails(detail.conversation.id);
               }}

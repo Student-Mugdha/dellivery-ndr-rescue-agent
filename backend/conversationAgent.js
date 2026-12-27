@@ -12,13 +12,17 @@ function detectLanguage(text) {
 function isExplicitConfirmation(text) {
   const value = String(text || "").trim().toLowerCase();
   if (!value) return false;
+  if (isExplicitOptOut(value)) return false;
 
-  if (/\b(no|nope|nahin|nahi|नहीं|cancel|रद्द|मत करो)\b/i.test(value)) {
+  if (
+    /\b(no|nope|nahin|nahi|not|don't|dont|do not|cancel)\b/i.test(value) ||
+    /रद्द|नहीं|मत|வேண்டாம்|இல்லை/.test(value)
+  ) {
     return false;
   }
 
   const carriesDeliveryDetails =
-    /(tomorrow|kal|parso|परसों|morning|evening|afternoon|subah|सुबह|shaam|शाम|dopahar|दोपहर)/i.test(value);
+    /(tomorrow|kal|parso|परसों|morning|evening|afternoon|subah|सुबह|shaam|शाम|dopahar|दोपहर|நாளை|காலை|மாலை|மதியம்)/i.test(value);
   const explicitlyConfirms =
     /\b(confirm|confirmed|proceed|go ahead|schedule|book it|please schedule|correct hai|sahi hai|सही है|साही है|ठीक है|पक्के तौर पर|पुष्टि)\b/i.test(value);
   if (carriesDeliveryDetails && !explicitlyConfirms) {
@@ -37,14 +41,57 @@ function isExplicitConfirmation(text) {
   );
 }
 
+function isExplicitOptOut(text) {
+  const value = String(text || "").trim().toLowerCase();
+  if (!value) return false;
+
+  if (
+    /^(?:(?:ok|okay|please|kindly|fine)[\s,!.]*)*(?:stop|unsubscribe)\b(?:[\s,!.]*(?:messaging|sending messages|contacting me|messages))?[\s!.]*$/i.test(value) ||
+    /\b(?:stop|unsubscribe)\s+(?:messaging|sending messages|contacting me)\b/i.test(value) ||
+    /\b(?:do not|don't|dont)\s+(?:message|text|contact)\s+me\b/i.test(value) ||
+    /\b(?:band karo|band kar do|ruk jao|mat bhejna|message mat bhejo|rok do|rokna)\b/i.test(value) ||
+    /(?:संदेश(?:\s+भेजना)?\s+बंद\s+(?:करो|करें|कर दीजिए)|बंद\s+करो|रुक\s+जाओ|मैसेज\s+मत\s+भेजो|(?:अब|आगे)\s+संदेश\s+मत\s+भेजो)/i.test(value) ||
+    /(?:நிறுத்து|நிறுத்துங்கள்|செய்தி\s+அனுப்பாதீர்கள்|மேலும்\s+செய்தி\s+அனுப்பாதீர்கள்)/i.test(value)
+  ) {
+    return true;
+  }
+
+  return false;
+}
+
+function isNegatedRefusal(text) {
+  const value = String(text || "").toLowerCase();
+  return (
+    /\b(?:do not|don't|dont)\s+(?:cancel|return|send back|send it back|rto)\b/i.test(value) ||
+    /\bno\s*,?\s*(?:do not|don't|dont)\s+(?:cancel|return|send back|send it back|rto)\b/i.test(value) ||
+    /\b(?:wapas\s+mat\s+(?:bhejo|bhejna|bhejein)|cancel\s+mat\s+karo|rto\s+mat\s+karo)\b/i.test(value) ||
+    /(?:वापस\s+मत\s+(?:भेजो|भेजिए|भेजना)|रद्द\s+मत\s+करो|रद्द\s+नहीं\s+करना)/i.test(value) ||
+    /(?:திருப்பி\s+அனுப்ப\s+வேண்டாம்|ரத்து\s+செய்யாதீர்கள்|திருப்பி\s+அனுப்பாதீர்கள்)/i.test(value)
+  );
+}
+
+function hasAffirmativeDeliveryRequest(text) {
+  const value = String(text || "").toLowerCase();
+  return (
+    /\b(?:deliver|delivery|reschedule|reattempt|bring it|deliver it)\b/i.test(value) ||
+    /(?:डिलीवरी\s*(?:कर|दे|भेज)|पार्सल\s+भेज|पहुंचा\s+दीजिए)/i.test(value) ||
+    /\b(?:deliver|delivery)\s+(?:kar|karo|karwao|karwa)\b/i.test(value) ||
+    /(?:வழங்குங்கள்|டெலிவரி\s*செய்|கொண்டு\s*வா)/i.test(value)
+  );
+}
+
 function determineIntent(text) {
   const value = String(text || "").toLowerCase();
 
+  if (isExplicitOptOut(value)) return "opt_out";
   if (/useless\s+idiots|bekaar\s+ho|be[kc]aar|dimaag\s+mat\s+khao|பயனற்றவர்கள்|தொல்லை\s+செய்யாதீர்கள்|दिमाग\s+मत\s+खाओ|मत\s+परेशान\s+करो/i.test(value)) return "angry";
-  if (/\b(stop|unsubscribe|do not message|don't message|band karo|ruk jao|mat bhejna|rok do|rokna|रुको|बंद करो|संदेश बंद|நிறுத்து|மேலும் செய்திகள் வேண்டாம்)\b/i.test(value)) return "opt_out";
   if (/\b(useless|idiot|stupid|pagal|bakwaas|rubbish|bloody|faltu|kamine|service\s+(bahut\s+)?kharab|bahut\s+pareshan|बेकार|मूर्ख|गंदा|बेवकूफ|पागल|முட்டாள்|மோசம்|பயங்கரமாக|வேண்டாம்)\b/i.test(value)) return "angry";
   if (/worst\s+company|go\s+to\s+hell|garbage\s+company|बेकार\s+हो|பயனற்றவர்கள்|தொல்லை\s+செய்யாதீர்கள்|दिमाग\s+मत\s+खाओ|मत\s+परेशान\s+करो/i.test(value)) return "angry";
   if (/discount|refund|छूट|तलदुद|தள்ளுபடி|குறைப்பு|காஷ்back|cashback/i.test(value)) return "no_promise";
+  if (isNegatedRefusal(value)) {
+    return hasAffirmativeDeliveryRequest(value) ? "reattempt" : "negative";
+  }
+  if (/\bghar\b.*\bke\s+paas\b|\bke\s+paas\b.*\bghar\b/i.test(value)) return "address_issue";
   if (/(இனி\s+வேண்டாம்|திருப்பி\s+அனுப்ப|இதை\s+ஆர்டர்\s+செய்யவில்லை|ரத்து\s+செய்யுங்கள்|நான்\s+இத|விரும்பவில்லை)/i.test(value)) return "refuse_delivery";
   if (/\b(address|house|flat|landmark|pin|pincode|building|sector)\b/i.test(value) || /ghar\s+(?:ka|ka number|address)|ghar ka pata/i.test(value)) return "address_issue";
   if (/(पार्सल\s+(अभी\s+तक\s+)?नहीं\s+आया|डिलीवरी\s+अभी\s+तक\s+नहीं\s+(आई|हुई)|मदद\s+करिए)/i.test(value)) return "reattempt";
@@ -66,7 +113,10 @@ function determineIntent(text) {
   if (/\b(cash|cod|naked|nakash|nakad|paisa|online|prepaid|pay)\b/i.test(value)) return "prepaid";
   if (/\b(reattempt|reschedule|deliver|delivery|tomorrow|kal|parso|evening|morning|afternoon|shaam|subah|dopahar|today|aaj|travell)\b/i.test(value)) return "reattempt";
   if (/\b(address|house|flat|landmark|pin|pincode|building|sector)\b/i.test(value) || /ghar\s+(?:ka|ka number|address)|ghar ka pata/i.test(value)) return "address_issue";
-  if (/\b(no|nope|cancel|nahi|nahin|रद्द)\b/i.test(value)) return "negative";
+  if (
+    /\b(no|nope|cancel|nahi|nahin)\b/i.test(value) ||
+    /नहीं|नही|रद्द|வேண்டாம்|இல்லை/.test(value)
+  ) return "negative";
   if (/\b(hi|hello|hey|namaste|vanakkam|vannakam)\b/i.test(value)) return "greeting";
   return "unknown";
 }
@@ -118,6 +168,10 @@ function parseRequestedDate(text) {
   const value = String(text || "").toLowerCase();
   const today = getIstToday();
   let offset = null;
+
+  if (/(?:\bnot\s+today\b|\bnot\s+aaj\b|आज\s+नहीं|आज\s+मत|आज\s+नही|இன்று\s+வேண்டாம்)/i.test(value)) {
+    return { valid: false, reason: "missing" };
+  }
 
   if (/(நாளை மறுநாள்|day after tomorrow|parso|परसों)/i.test(value)) offset = 2;
   else if (/(நாளை|tomorrow|kal|कल)/i.test(value)) offset = 1;

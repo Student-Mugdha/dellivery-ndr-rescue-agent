@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import axios from 'axios';
 
+const API_BASE = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '');
+
 function NdrShipmentTable() {
   const [shipments, setShipments] = useState([]);
   const [error, setError] = useState('');
@@ -11,11 +13,10 @@ function NdrShipmentTable() {
       try {
         setError('');
         const response = await axios.get(
-          `http://localhost:5000/api/ndr?page=${page}`,
+          `${API_BASE}/api/ndr?page=${page}`,
         );
         setShipments(response.data.data || []);
-      } catch (error) {
-        console.error('Error fetching shipments:', error);
+      } catch {
         setError('Could not load NDR shipments.');
       }
     };

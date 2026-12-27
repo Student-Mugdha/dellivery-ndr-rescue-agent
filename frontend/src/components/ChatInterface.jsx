@@ -1,11 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
 import axios from 'axios';
 
-const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000';
+const API_BASE = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '');
 
 function ChatInterface() {
   const [awb, setAwb] = useState('');
-  const [apiKey, setApiKey] = useState('');
   const [conversationId, setConversationId] = useState(null);
   const [messages, setMessages] = useState([]);
   const [text, setText] = useState('');
@@ -25,27 +24,37 @@ function ChatInterface() {
       setError('Enter an AWB number.');
       return;
     }
-    if (!apiKey.trim()) {
-      setError('Enter the supplied TMS API key for this session.');
-      return;
-    }
-
     setLoading(true);
     setStatus('Connecting');
     try {
       const response = await axios.post(
         `${API_BASE}/api/eval/conversations`,
-        { awb: awb.trim(), tms_api_key: apiKey.trim() },
+        { awb: awb.trim() },
       );
-      setConversationId(String(response.data.conversation_id));
-      setMessages(
+      const nextConversationId = String(response.data.conversation_id);
+      let restoredMessages =
         (response.data.messages || []).map((message) => ({
           role: 'agent',
           text: message.text,
-        })),
-      );
+        }));
+
+      try {
+        const history = await axios.get(
+          `${API_BASE}/api/conversations/${nextConversationId}`,
+        );
+        if (history.data.messages?.length) {
+          restoredMessages = history.data.messages.map((message) => ({
+            role: message.sender === 'customer' ? 'customer' : 'agent',
+            text: message.content,
+          }));
+        }
+      } catch {
+        setError('Chat opened, but saved messages could not be loaded.');
+      }
+
+      setConversationId(nextConversationId);
+      setMessages(restoredMessages);
       setStatus('Active');
-      setApiKey('');
     } catch (requestError) {
       setError(
         requestError.response?.data?.error ||
@@ -129,16 +138,6 @@ function ChatInterface() {
               value={awb}
               onChange={(event) => setAwb(event.target.value)}
               placeholder="Enter shipment AWB"
-              disabled={loading || Boolean(conversationId)}
-            />
-            <label htmlFor="tms-key">TMS API key</label>
-            <input
-              id="tms-key"
-              type="password"
-              value={apiKey}
-              onChange={(event) => setApiKey(event.target.value)}
-              placeholder="Session-only API key"
-              autoComplete="off"
               disabled={loading || Boolean(conversationId)}
             />
             <button type="submit" className="primary-button" disabled={loading || Boolean(conversationId)}>

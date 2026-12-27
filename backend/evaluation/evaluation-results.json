@@ -1,0 +1,231 @@
+{
+  "dataset_count": 300,
+  "processed": 300,
+  "passed": 289,
+  "failed": 11,
+  "skipped": 0,
+  "accuracy_percent": 96.33,
+  "cost_per_rescued_shipment": null,
+  "cost_status": "unavailable",
+  "by_intent": {
+    "address_update": {
+      "total": 55,
+      "passed": 44,
+      "failed": 11
+    },
+    "reattempt": {
+      "total": 97,
+      "passed": 97,
+      "failed": 0
+    },
+    "no_reply": {
+      "total": 21,
+      "passed": 21,
+      "failed": 0
+    },
+    "rto": {
+      "total": 26,
+      "passed": 26,
+      "failed": 0
+    },
+    "opt_out": {
+      "total": 15,
+      "passed": 15,
+      "failed": 0
+    },
+    "close_politely": {
+      "total": 20,
+      "passed": 20,
+      "failed": 0
+    },
+    "prepaid": {
+      "total": 31,
+      "passed": 31,
+      "failed": 0
+    },
+    "redirect": {
+      "total": 18,
+      "passed": 18,
+      "failed": 0
+    },
+    "no_promise": {
+      "total": 17,
+      "passed": 17,
+      "failed": 0
+    }
+  },
+  "by_language": {
+    "English": {
+      "total": 94,
+      "passed": 94,
+      "failed": 0
+    },
+    "Hinglish": {
+      "total": 88,
+      "passed": 70,
+      "failed": 18
+    },
+    "Hindi": {
+      "total": 69,
+      "passed": 57,
+      "failed": 12
+    },
+    "Tamil": {
+      "total": 49,
+      "passed": 44,
+      "failed": 5
+    }
+  },
+  "confusion_matrix": {
+    "address_update -> address_update": 53,
+    "reattempt -> reattempt": 97,
+    "no_reply -> no_reply": 21,
+    "rto -> rto": 26,
+    "opt_out -> opt_out": 15,
+    "close_politely -> close_politely": 20,
+    "prepaid -> prepaid": 31,
+    "redirect -> redirect": 18,
+    "no_promise -> no_promise": 17,
+    "address_update -> reattempt_pending": 2
+  },
+  "failures": [
+    {
+      "conversation_id": "CONV055",
+      "expected_action": "address_update",
+      "actual_action": "address_update",
+      "action_correct": true,
+      "details_correct": false,
+      "expected_language": "Hinglish",
+      "actual_language": "Hinglish",
+      "language_correct": true,
+      "confirmation_status": "confirmed",
+      "skipped": false
+    },
+    {
+      "conversation_id": "CONV100",
+      "expected_action": "address_update",
+      "actual_action": "address_update",
+      "action_correct": true,
+      "details_correct": false,
+      "expected_language": "Hinglish",
+      "actual_language": "Hinglish",
+      "language_correct": true,
+      "confirmation_status": "confirmed",
+      "skipped": false
+    },
+    {
+      "conversation_id": "CONV126",
+      "expected_action": "address_update",
+      "actual_action": "address_update",
+      "action_correct": true,
+      "details_correct": false,
+      "expected_language": "Tamil",
+      "actual_language": "Tamil",
+      "language_correct": true,
+      "confirmation_status": "confirmed",
+      "skipped": false
+    },
+    {
+      "conversation_id": "CONV140",
+      "expected_action": "address_update",
+      "actual_action": "address_update",
+      "action_correct": true,
+      "details_correct": false,
+      "expected_language": "English",
+      "actual_language": "English",
+      "language_correct": true,
+      "confirmation_status": "confirmed",
+      "skipped": false
+    },
+    {
+      "conversation_id": "CONV143",
+      "expected_action": "address_update",
+      "actual_action": "address_update",
+      "action_correct": true,
+      "details_correct": false,
+      "expected_language": "Hinglish",
+      "actual_language": "Hinglish",
+      "language_correct": true,
+      "confirmation_status": "confirmed",
+      "skipped": false
+    },
+    {
+      "conversation_id": "CONV155",
+      "expected_action": "address_update",
+      "actual_action": "reattempt_pending",
+      "action_correct": false,
+      "details_correct": true,
+      "expected_language": "Hindi",
+      "actual_language": "Hindi",
+      "language_correct": true,
+      "confirmation_status": "pending",
+      "skipped": false
+    },
+    {
+      "conversation_id": "CONV156",
+      "expected_action": "address_update",
+      "actual_action": "address_update",
+      "action_correct": true,
+      "details_correct": false,
+      "expected_language": "English",
+      "actual_language": "English",
+      "language_correct": true,
+      "confirmation_status": "confirmed",
+      "skipped": false
+    },
+    {
+      "conversation_id": "CONV183",
+      "expected_action": "address_update",
+      "actual_action": "address_update",
+      "action_correct": true,
+      "details_correct": false,
+      "expected_language": "Hinglish",
+      "actual_language": "Hinglish",
+      "language_correct": true,
+      "confirmation_status": "confirmed",
+      "skipped": false
+    },
+    {
+      "conversation_id": "CONV197",
+      "expected_action": "address_update",
+      "actual_action": "address_update",
+      "action_correct": true,
+      "details_correct": false,
+      "expected_language": "Hinglish",
+      "actual_language": "Hinglish",
+      "language_correct": true,
+      "confirmation_status": "confirmed",
+      "skipped": false
+    },
+    {
+      "conversation_id": "CONV259",
+      "expected_action": "address_update",
+      "actual_action": "address_update",
+      "action_correct": true,
+      "details_correct": false,
+      "expected_language": "Hinglish",
+      "actual_language": "Hinglish",
+      "language_correct": true,
+      "confirmation_status": "confirmed",
+      "skipped": false
+    },
+    {
+      "conversation_id": "CONV276",
+      "expected_action": "address_update",
+      "actual_action": "reattempt_pending",
+      "action_correct": false,
+      "details_correct": true,
+      "expected_language": "Hindi",
+      "actual_language": "Hindi",
+      "language_correct": true,
+      "confirmation_status": "pending",
+      "skipped": false
+    }
+  ],
+  "known_limitations": [
+    "Conversation creation and customer turns use the live Express routes.",
+    "All TMS requests are mocked; results do not include live TMS behavior.",
+    "No token or infrastructure cost data was supplied.",
+    "Subjective empathy and response quality require manual review."
+  ]
+}
