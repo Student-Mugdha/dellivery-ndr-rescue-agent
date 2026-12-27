@@ -15,18 +15,20 @@ function dbGet(sql, params = []) {
 
 function createOutreachWorker({
   listNdrs = () => tms.listAllNdr(),
-  hasConversation = async (awb) => dbGet(
-    `SELECT c.id
+  hasConversation = async (awb) =>
+    dbGet(
+      `SELECT c.id
      FROM conversations c
      JOIN shipments s ON s.id = c.shipment_id
      WHERE s.awb = ?
      LIMIT 1`,
-    [awb],
-  ).then(Boolean),
+      [awb],
+    ).then(Boolean),
   syncShipment,
   isOptedOut,
   createConversation,
-  logError = (error) => console.error("Automatic outreach failed:", safeError(error)),
+  logError = (error) =>
+    console.error("Automatic outreach failed:", safeError(error)),
 } = {}) {
   let timer = null;
   let polling = false;
@@ -42,19 +44,22 @@ function createOutreachWorker({
       const seenAwbs = new Set();
 
       for (const ndr of rows) {
+        if (created >= 5) break;
         const awb = String(ndr.awb || "").trim();
         if (!awb || seenAwbs.has(awb)) continue;
         seenAwbs.add(awb);
 
         try {
-          if (ndr.opted_out === true || ndr.customer?.opted_out === true) continue;
+          if (ndr.opted_out === true || ndr.customer?.opted_out === true)
+            continue;
           if (await hasConversation(awb)) continue;
           const shipment = await syncShipment(awb);
           if (
             !shipment ||
             shipment.opted_out ||
             (await isOptedOut(shipment.customer_phone))
-          ) continue;
+          )
+            continue;
           if (await hasConversation(awb)) continue;
           await createConversation(shipment);
           created += 1;
